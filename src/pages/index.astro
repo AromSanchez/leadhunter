@@ -14,7 +14,7 @@ const quick = CATALOG.filter((c) => c.quick);
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>LeadHunter Trujillo</title>
-    <meta name="description" content="Buscador personal de negocios reales en Trujillo, La Libertad, Perú, con datos de OpenStreetMap." />
+    <meta name="description" content="Buscador personal de negocios reales en Trujillo, La Libertad, Perú, con datos de OpenStreetMap y verificación de páginas web." />
   </head>
   <body>
     <header class="topbar">
@@ -30,7 +30,7 @@ const quick = CATALOG.filter((c) => c.quick);
             <p>Negocios reales de La Libertad, Perú</p>
           </div>
         </div>
-        <span class="badge-src">Datos: OpenStreetMap · Overpass API</span>
+        <span class="badge-src">Datos: OpenStreetMap · Enlaces a Google Maps</span>
       </div>
     </header>
 
@@ -63,13 +63,13 @@ const quick = CATALOG.filter((c) => c.quick);
               <button type="button" data-f="todos" aria-pressed="false">Todos <b id="c-todos">0</b></button>
               <button type="button" data-f="con" aria-pressed="false">Con web <b id="c-con">0</b></button>
             </div>
-            <p class="hint">"Sin web" significa que OpenStreetMap no trae una URL, no que el negocio no tenga página.</p>
+            <p class="hint">"Sin web" significa que no se encontró página propia en OpenStreetMap ni al buscar en buscadores, dominios probables y redes sociales. No garantiza que el negocio no tenga una web privada o no indexada.</p>
           </div>
 
           <details class="opts">
             <summary>Opciones</summary>
-            <label class="check"><input type="checkbox" id="verify" checked /> Comprobar si las webs responden</label>
-            <label class="check"><input type="checkbox" id="nocache" /> Ignorar caché de 24 h</label>
+            <label class="check"><input type="checkbox" id="verify" checked /> Verificar webs y buscarlas en todas las fuentes</label>
+            <label class="check"><input type="checkbox" id="nocache" /> Ignorar caché (24 h de datos y 7 días de webs)</label>
           </details>
 
           <button id="go" class="btn" type="submit">Buscar negocios</button>
@@ -110,8 +110,9 @@ const quick = CATALOG.filter((c) => c.quick);
     </main>
 
     <footer class="shell foot">
-      © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>, licencia ODbL.
-      La comprobación de webs se hace desde tu navegador: "Web inaccesible" indica que no respondió en dos intentos.
+      Datos: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>, licencia ODbL. Enlaces de cada negocio a Google Maps.
+      La comprobación de webs se hace desde tu navegador en OpenStreetMap, buscadores web, dominios probables (DNS) y perfiles sociales;
+      "Sin web" indica que no se encontró ninguna página propia, no que no pueda existir una no indexada.
     </footer>
 
     <script>

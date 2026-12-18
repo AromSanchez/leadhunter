@@ -2,7 +2,7 @@ import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { resolveCategory } from '../lib/catalog';
 import { ZONES, buildQuery, runOverpass, type ZoneId } from '../lib/overpass';
-import { dedupe, toBusiness } from '../lib/business';
+import { dedupe, googleMapsUrl, socialLabel, toBusiness } from '../lib/business';
 import { verifyAll } from '../lib/verify';
 import type { Business, WebState } from '../lib/types';
 
@@ -14,7 +14,7 @@ const CACHE_TTL_MS = 24 * 3600 * 1000;
 
 const STATE_LABEL: Record<WebState, [string, string]> = {
   encontrada: ['Web encontrada', 'ok'],
-  sin: ['Sin web registrada', 'warn'],
+  sin: ['Sin web', 'warn'],
   inaccesible: ['Web inaccesible', 'bad'],
   pendiente: ['Pendiente de verificación', 'idle'],
 };
@@ -57,8 +57,9 @@ function updateMap(list: Business[], fit: boolean) {
   markerLayer.clearLayers();
   markers.clear();
   for (const b of list) {
+    const gmap = googleMapsUrl(b.lat, b.lon);
     const m = L.marker([b.lat, b.lon], { icon: pinIcon(b.state, b.id === selectedId) })
-      .bindPopup(`<b>${esc(b.name)}</b><br>${esc(b.address || b.category)}`)
+      .bindPopup(`<b>${esc(b.name)}</b><br>${esc(b.address || b.category)}<br><a href="${esc(gmap)}" target="_blank" rel="noopener noreferrer">Ver en Google Maps</a>`)
       .on('click', () => select(b.id, { fly: false, scroll: true }))
       .addTo(markerLayer);
     markers.set(b.id, m);
@@ -77,21 +78,33 @@ function visible(): Business[] {
 
 function rowHtml(b: Business): string {
   const [label, cls] = STATE_LABEL[b.state];
+  const webNote = (b.webNote || '').trim();
   const web = b.url
-    ? `<a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">${esc(b.url.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>`
-    : '<span class="dim">—</span>';
-  const soc = b.social.map((s) => `<div class="soc"><a href="${esc(s)}" target="_blank" rel="noopener noreferrer">Red social</a></div>`).join('');
+    ? `<a href="${esc(b.url)}"${webNote ? ` title="${esc(webNote)}"` : ''} target="_blank" rel="noopener noreferrer">${esc(b.url.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>${
+        b.webSource ? `<div class="soc">Encontrada en: ${esc(b.webSource)}</div>` : ''
+      }`
+    : `<span class="dim">—</span>${
+        webNote
+          ? `<div class="soc">${esc(webNote)}</div>`
+          : b.webChecked
+            ? '<div class="soc">Revisado en OSM, buscadores, dominios y redes</div>'
+            : ''
+      }`;
+  const soc = b.social
+    .map((s) => `<div class="soc"><a href="${esc(s)}" target="_blank" rel="noopener noreferrer">${esc(socialLabel(s))}</a></div>`)
+    .join('');
   const links = b.sources
+    .filter((s, i, arr) => arr.findIndex((o) => o.href === s.href) === i)
     .map((s) => `<a href="${esc(s.href)}" target="_blank" rel="noopener noreferrer">Ver en ${esc(s.name)}</a>`)
     .join('<br>');
-  const osm = `https://www.openstreetmap.org/?mlat=${b.lat}&mlon=${b.lon}#map=19/${b.lat}/${b.lon}`;
+  const gmap = googleMapsUrl(b.lat, b.lon);
   return `<tr data-id="${esc(b.id)}" tabindex="0" class="${b.id === selectedId ? 'sel' : ''}">
     <td class="first"><div class="nm">${esc(b.name)}</div><div class="cat">${esc(b.category)}</div></td>
     <td data-label="Dirección">${b.address ? esc(b.address) : '<span class="dim">—</span>'}</td>
     <td data-label="Teléfono">${b.phone ? esc(b.phone) : '<span class="dim">—</span>'}</td>
     <td data-label="Página web">${web}${soc}</td>
     <td data-label="Estado web"><span class="pill ${cls}">${label}</span></td>
-    <td data-label="Origen">${links}<div class="mono"><a href="${esc(osm)}" target="_blank" rel="noopener noreferrer">${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}</a></div></td>
+    <td data-label="Origen">${links}<div class="mono"><a href="${esc(gmap)}" target="_blank" rel="noopener noreferrer">${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}</a></div></td>
   </tr>`;
 }
 
@@ -215,8 +228,19 @@ async function onSearch(ev: Event) {
     else if (unnamed) notice('info', `<p>${unnamed} elementos sin nombre en OpenStreetMap se omitieron.</p>`);
     render(true);
     if (($('verify') as HTMLInputElement).checked) {
-      verifyAll(items, () => token === runToken, (d, t) => {
-        verifyNote = t ? (d < t ? ` · comprobando webs ${d}/${t}` : ` · ${t} ${t === 1 ? 'web comprobada' : 'webs comprobadas'}`) : '';
+      const ignoreCache = ($('nocache') as HTMLInputElement).checked;
+      verifyAll(items, { ignoreCache }, () => token === runToken, (p) => {
+        if (token !== runToken) return;
+        if (p.phase === 'done') {
+          const checked = items.filter((b) => b.webChecked).length;
+          verifyNote = ` · ${checked} de ${items.length} negocios verificados`;
+        } else if (p.done < p.total) {
+          verifyNote = p.phase === 'check'
+            ? ` · comprobando webs ${p.done}/${p.total}`
+            : ` · buscando web en otras fuentes ${p.done}/${p.total}`;
+        } else if (p.phase === 'search') {
+          verifyNote = ' · terminando búsqueda…';
+        }
         scheduleRender();
       });
     }

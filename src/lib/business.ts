@@ -19,12 +19,21 @@ export function haversine(a: { lat: number; lon: number }, b: { lat: number; lon
   return 2 * R * Math.asin(Math.sqrt(x));
 }
 
+/** Enlace para abrir el negocio en Google Maps. */
+export function googleMapsUrl(lat: number, lon: number): string {
+  return `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
+}
+
 /** Devuelve una URL http(s) válida o cadena vacía. No inventa dominios. */
 export function cleanUrl(raw: string | undefined): string {
   if (!raw) return '';
   let u = String(raw).trim().split(/[;\s]/)[0];
   if (!u) return '';
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) u = 'https://' + u;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) {
+    // Dominios escritos sin esquema (ej. "negocio.pe" o "www.negocio.pe").
+    if (!/^[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(u) && !/^www\./i.test(u)) return '';
+    u = 'https://' + u;
+  }
   try {
     const p = new URL(u);
     const ok = (p.protocol === 'http:' || p.protocol === 'https:') && p.hostname.includes('.');
@@ -32,6 +41,85 @@ export function cleanUrl(raw: string | undefined): string {
   } catch {
     return '';
   }
+}
+
+/* ---------------- Redes sociales ---------------- */
+const SOCIAL_PLATFORMS: { name: string; re: RegExp; base: string }[] = [
+  { name: 'Facebook', re: /(^|\.)(facebook\.com|fb\.com|fb\.me)$/, base: 'https://www.facebook.com/' },
+  { name: 'Instagram', re: /(^|\.)instagram\.com$/, base: 'https://www.instagram.com/' },
+  { name: 'TikTok', re: /(^|\.)tiktok\.com$/, base: 'https://www.tiktok.com/@' },
+  { name: 'YouTube', re: /(^|\.)(youtube\.com|youtu\.be)$/, base: 'https://www.youtube.com/@' },
+  { name: 'LinkedIn', re: /(^|\.)linkedin\.com$/, base: 'https://www.linkedin.com/' },
+  { name: 'X / Twitter', re: /(^|\.)(twitter\.com|x\.com)$/, base: 'https://x.com/' },
+];
+
+export function socialPlatform(url: string): { name: string; handle: string } | null {
+  try {
+    const u = new URL(url);
+    for (const p of SOCIAL_PLATFORMS) if (p.re.test(u.hostname.replace(/^www\./, ''))) return { name: p.name, handle: u.pathname.replace(/^\/+/, '').split('/')[0] || '' };
+  } catch {
+    /* URL inválida */
+  }
+  return null;
+}
+
+export function socialLabel(url: string): string {
+  return socialPlatform(url)?.name ?? 'Red social';
+}
+
+/** Convierte un valor de etiqueta OSM (URL o usuario) en URL de red social, o '' si no se reconoce. */
+export function normalizeSocial(raw: string | undefined, kindHint = ''): string {
+  if (!raw) return '';
+  const val = String(raw).trim().split(/[;\s]/)[0];
+  if (!val) return '';
+  const withScheme = /^https?:\/\//i.test(val);
+
+  // Si ya es una URL (o un dominio con ruta) se valida directamente.
+  if (withScheme || /^([\w-]+\.)+[a-z]{2,}\//i.test(val) || /^(www\.)?(facebook|fb|instagram|tiktok|youtube|linkedin|twitter|x)\.(com|me)\b/i.test(val)) {
+    const url = withScheme ? val : 'https://' + val.replace(/^\/+/, '');
+    const platform = socialPlatform(url);
+    return platform ? cleanUrl(url) || url : '';
+  }
+
+  // Si solo es un usuario/@usuario, se arma con la red indicada por la etiqueta.
+  const handle = val.replace(/^@/, '').replace(/^\/+/, '');
+  if (!handle || !/^[\w.\-]+$/.test(handle)) return '';
+  const hint = kindHint.toLowerCase();
+  if (hint.includes('facebook') || hint === 'fb') return `https://www.facebook.com/${handle}`;
+  if (hint.includes('instagram')) return `https://www.instagram.com/${handle}`;
+  if (hint.includes('tiktok')) return `https://www.tiktok.com/@${handle}`;
+  if (hint.includes('youtube')) return `https://www.youtube.com/@${handle}`;
+  if (hint.includes('twitter') || hint === 'x') return `https://x.com/${handle}`;
+  return '';
+}
+
+/** Todas las URLs sociales presentes en las etiquetas OSM del negocio. */
+function socialFromTags(t: Record<string, string>): string[] {
+  const out: string[] = [];
+  const add = (u: string) => {
+    if (u && !out.includes(u)) out.push(u);
+  };
+  for (const [k, v] of Object.entries(t)) {
+    if (!/facebook|instagram|tiktok|youtube|linkedin|twitter|(^|:)x(:|$)/i.test(k)) continue;
+    if (/^name|^description/i.test(k)) continue;
+    for (const part of String(v).split(';')) add(normalizeSocial(part, k));
+  }
+  return out;
+}
+
+/** Elige la mejor URL de página web entre las etiquetas OSM (website tiene prioridad). */
+function websiteFromTags(t: Record<string, string>): string {
+  const keys = Object.keys(t)
+    .filter((k) => /^(website|url|web|contact:website|contact:url|contact:webpage|brand:website|operator:website|website:.*|contact:website:.*)$/i.test(k))
+    .sort((a, b) => {
+      const rank = (k: string) => (/^website(:|$)/i.test(k) ? 0 : /^contact:website/i.test(k) ? 1 : /^(url|web)$/i.test(k) ? 2 : 3);
+      return rank(a) - rank(b);
+    });
+  for (const k of keys) {
+    const u = cleanUrl(t[k]);
+    if (u) return u;
+  }
+  return '';
 }
 
 export function toBusiness(e: OverpassElement, categoryLabel: string): Business | null {
@@ -45,10 +133,6 @@ export function toBusiness(e: OverpassElement, categoryLabel: string): Business 
   const address = [street, t['addr:suburb'] || t['addr:neighbourhood'] || t['addr:district'], t['addr:city']]
     .filter(Boolean)
     .join(', ');
-  const social = [t['contact:facebook'] || t.facebook, t['contact:instagram'] || t.instagram]
-    .filter((s): s is string => !!s)
-    .map((s) => s.trim())
-    .filter((s) => /^https?:\/\//i.test(s));
 
   return {
     id: `${e.type}/${e.id}`,
@@ -56,11 +140,11 @@ export function toBusiness(e: OverpassElement, categoryLabel: string): Business 
     category: categoryLabel || t.amenity || t.shop || t.tourism || t.leisure || t.healthcare || '',
     address,
     phone: t.phone || t['contact:phone'] || t['contact:mobile'] || '',
-    url: cleanUrl(t.website || t['contact:website'] || t.url),
-    social,
+    url: websiteFromTags(t),
+    social: socialFromTags(t),
     lat,
     lon,
-    sources: [{ name: 'OpenStreetMap', href: `https://www.openstreetmap.org/${e.type}/${e.id}` }],
+    sources: [{ name: 'Google Maps', href: googleMapsUrl(lat, lon) }],
     state: 'sin',
     key: normName(name),
   };
@@ -78,8 +162,9 @@ export function dedupe(list: Business[]): Business[] {
     if (!dup.address && it.address) dup.address = it.address;
     if (!dup.phone && it.phone) dup.phone = it.phone;
     if (!dup.url && it.url) dup.url = it.url;
+    if (!dup.webSource && it.webSource) dup.webSource = it.webSource;
     for (const s of it.social) if (!dup.social.includes(s)) dup.social.push(s);
-    dup.sources.push(...it.sources);
+    for (const s of it.sources) if (!dup.sources.some((o) => o.href === s.href)) dup.sources.push(s);
   }
   for (const it of out) it.state = it.url ? 'pendiente' : 'sin';
   return out;

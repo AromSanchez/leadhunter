@@ -18,6 +18,12 @@ export interface Business {
   sources: SourceRef[];
   state: WebState;
   key: string;
+  /** Dónde se encontró (o se comprobó) la página web: OSM, buscador, DNS, etc. */
+  webSource?: string;
+  /** `true` cuando ya se buscó en todas las fuentes disponibles. */
+  webChecked?: boolean;
+  /** Aclaración corta sobre la comprobación (p. ej. solo redes sociales). */
+  webNote?: string;
 }
 
 export interface OverpassElement {
