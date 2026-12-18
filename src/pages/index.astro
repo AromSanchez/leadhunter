@@ -1,0 +1,121 @@
+---
+import '@fontsource-variable/inter';
+import '@fontsource-variable/space-grotesk';
+import '../styles/global.css';
+import { CATALOG } from '../lib/catalog';
+import { ZONES } from '../lib/overpass';
+
+const quick = CATALOG.filter((c) => c.quick);
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LeadHunter Trujillo</title>
+    <meta name="description" content="Buscador personal de negocios reales en Trujillo, La Libertad, Perú, con datos de OpenStreetMap." />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="shell topbar-in">
+        <div class="brand">
+          <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="16" r="15" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".45"></circle>
+            <circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".7"></circle>
+            <circle cx="16" cy="16" r="3.2" fill="currentColor"></circle>
+          </svg>
+          <div>
+            <h1>LeadHunter <span>Trujillo</span></h1>
+            <p>Negocios reales de La Libertad, Perú</p>
+          </div>
+        </div>
+        <span class="badge-src">Datos: OpenStreetMap · Overpass API</span>
+      </div>
+    </header>
+
+    <main class="shell layout">
+      <aside class="panel" aria-label="Búsqueda">
+        <form id="f" autocomplete="off">
+          <div class="field">
+            <label for="cat">Categoría</label>
+            <input id="cat" type="text" list="cats" placeholder="Ej.: veterinarias" required />
+            <datalist id="cats">
+              {CATALOG.map((c) => <option value={c.label} />)}
+            </datalist>
+            <div class="chips" id="chips">
+              {quick.map((c) => <button type="button" class="chip" data-cat={c.label}>{c.label}</button>)}
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="zone">Ubicación</label>
+            <select id="zone">
+              {Object.entries(ZONES).map(([id, z]) => <option value={id}>{z.label} · {z.hint}</option>)}
+            </select>
+            <p class="hint">Solo Trujillo, La Libertad. Se filtra por límite administrativo, no por radio.</p>
+          </div>
+
+          <div class="field">
+            <span class="lbl">Páginas web</span>
+            <div class="seg" id="webf" role="group" aria-label="Filtro de páginas web">
+              <button type="button" data-f="sin" aria-pressed="true">Sin web <b id="c-sin">0</b></button>
+              <button type="button" data-f="todos" aria-pressed="false">Todos <b id="c-todos">0</b></button>
+              <button type="button" data-f="con" aria-pressed="false">Con web <b id="c-con">0</b></button>
+            </div>
+            <p class="hint">"Sin web" significa que OpenStreetMap no trae una URL, no que el negocio no tenga página.</p>
+          </div>
+
+          <details class="opts">
+            <summary>Opciones</summary>
+            <label class="check"><input type="checkbox" id="verify" checked /> Comprobar si las webs responden</label>
+            <label class="check"><input type="checkbox" id="nocache" /> Ignorar caché de 24 h</label>
+          </details>
+
+          <button id="go" class="btn" type="submit">Buscar negocios</button>
+        </form>
+      </aside>
+
+      <section class="results" aria-label="Resultados">
+        <div class="toolbar">
+          <p id="summary" class="summary" role="status" aria-live="polite">Elige una categoría y pulsa Buscar.</p>
+          <div class="seg seg-sm" id="views" role="group" aria-label="Vista">
+            <button type="button" data-v="ambos" aria-pressed="true">Mapa y tabla</button>
+            <button type="button" data-v="tabla" aria-pressed="false">Tabla</button>
+            <button type="button" data-v="mapa" aria-pressed="false">Mapa</button>
+          </div>
+        </div>
+
+        <div id="notice" class="notice" hidden></div>
+
+        <div id="mapcard" class="card"><div id="map"></div></div>
+
+        <div id="tablecard" class="card">
+          <div class="tscroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Negocio</th><th>Dirección</th><th>Teléfono</th><th>Página web</th><th>Estado web</th><th>Origen</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <div id="empty" class="empty">
+            <strong>Aún no hay resultados</strong>
+            <span>Prueba con una de las categorías de la izquierda.</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="shell foot">
+      © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>, licencia ODbL.
+      La comprobación de webs se hace desde tu navegador: "Web inaccesible" indica que no respondió en dos intentos.
+    </footer>
+
+    <script>
+      import '../scripts/app.ts';
+    </script>
+  </body>
+</html>
